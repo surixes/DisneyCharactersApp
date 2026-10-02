@@ -1,10 +1,5 @@
 package com.example.disneycharactersapp
 
-import android.os.Bundle
-import android.util.Log
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,13 +11,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,89 +28,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.disneycharactersapp.ui.theme.DisneyCharactersAppTheme
-
-class SettingsActivity : ComponentActivity() {
-
-    private val logTag = "LifecycleLab"
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-
-        Log.d(logTag, "SettingsActivity: onCreate")
-
-        val login = intent
-            .getStringExtra(StartActivity.EXTRA_LOGIN)
-            .orEmpty()
-
-        enableEdgeToEdge()
-
-        setContent {
-
-            var darkThemeEnabled by rememberSaveable {
-                mutableStateOf(false)
-            }
-
-            DisneyCharactersAppTheme(
-                darkTheme = darkThemeEnabled
-            ) {
-                SettingsScreen(
-                    login = login,
-                    darkThemeEnabled = darkThemeEnabled,
-                    onDarkThemeChange = {
-                        darkThemeEnabled = it
-                    },
-                    onBackClick = {
-                        finish()
-                    }
-                )
-            }
-        }
-    }
-
-    override fun onStart() {
-        super.onStart()
-        Log.d(logTag, "SettingsActivity: onStart")
-    }
-
-    override fun onResume() {
-        super.onResume()
-        Log.d(logTag, "SettingsActivity: onResume")
-    }
-
-    override fun onPause() {
-        Log.d(logTag, "SettingsActivity: onPause")
-        super.onPause()
-    }
-
-    override fun onStop() {
-        Log.d(logTag, "SettingsActivity: onStop")
-        super.onStop()
-    }
-
-    override fun onRestart() {
-        super.onRestart()
-        Log.d(logTag, "SettingsActivity: onRestart")
-    }
-
-    override fun onDestroy() {
-        Log.d(logTag, "SettingsActivity: onDestroy")
-        super.onDestroy()
-    }
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(
-    login: String,
-    darkThemeEnabled: Boolean,
-    onDarkThemeChange: (Boolean) -> Unit,
-    onBackClick: () -> Unit
+fun SettingsFragment(
+    login: String = "",
+    darkThemeEnabled: Boolean = false,
+    darkThemeChange: (Boolean) -> Unit = {},
+    backupExists: Boolean = false,
+    createBackup: () -> Unit = {},
+    deleteBackup: () -> Unit = {},
+    backClick: () -> Unit = {}
 ) {
-
-    var backupExists by rememberSaveable {
-        mutableStateOf(false)
-    }
+    LifecycleLogger("SettingsFragment")
 
     var backupMessage by rememberSaveable {
         mutableStateOf("")
@@ -123,14 +48,16 @@ fun SettingsScreen(
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
+
         topBar = {
             TopAppBar(
                 title = {
                     Text("Settings")
                 },
+
                 navigationIcon = {
                     IconButton(
-                        onClick = onBackClick
+                        onClick = backClick
                     ) {
                         Text(
                             text = "←",
@@ -147,23 +74,17 @@ fun SettingsScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .padding(horizontal = 24.dp)
-                .verticalScroll(
-                    rememberScrollState()
-                )
+                .verticalScroll(rememberScrollState())
         ) {
 
-            Spacer(
-                modifier = Modifier.height(16.dp)
-            )
+            Spacer(Modifier.height(16.dp))
 
             Text(
                 text = "Profile",
                 fontWeight = FontWeight.Bold
             )
 
-            Spacer(
-                modifier = Modifier.height(12.dp)
-            )
+            Spacer(Modifier.height(12.dp))
 
             OutlinedTextField(
                 value = login,
@@ -175,18 +96,14 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Spacer(
-                modifier = Modifier.height(28.dp)
-            )
+            Spacer(Modifier.height(28.dp))
 
             Text(
                 text = "Appearance",
                 fontWeight = FontWeight.Bold
             )
 
-            Spacer(
-                modifier = Modifier.height(12.dp)
-            )
+            Spacer(Modifier.height(12.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -194,31 +111,25 @@ fun SettingsScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
 
-                Text(
-                    text = "Dark theme"
-                )
+                Text("Dark theme")
 
                 Switch(
                     checked = darkThemeEnabled,
-                    onCheckedChange = onDarkThemeChange
+                    onCheckedChange = darkThemeChange
                 )
             }
 
-            Spacer(
-                modifier = Modifier.height(28.dp)
-            )
+            Spacer(Modifier.height(28.dp))
 
             Text(
                 text = "Backup",
                 fontWeight = FontWeight.Bold
             )
 
-            Spacer(
-                modifier = Modifier.height(8.dp)
-            )
+            Spacer(Modifier.height(8.dp))
 
             Text(
-                text = if (backupExists) {
+                if (backupExists) {
                     "Backup is available"
                 } else {
                     "No backup available"
@@ -226,23 +137,16 @@ fun SettingsScreen(
             )
 
             if (backupMessage.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
 
-                Spacer(
-                    modifier = Modifier.height(8.dp)
-                )
-
-                Text(
-                    text = backupMessage
-                )
+                Text(backupMessage)
             }
 
-            Spacer(
-                modifier = Modifier.height(16.dp)
-            )
+            Spacer(Modifier.height(16.dp))
 
             Button(
                 onClick = {
-                    backupExists = true
+                    createBackup()
                     backupMessage = "Backup created"
                 },
                 modifier = Modifier.fillMaxWidth()
@@ -250,9 +154,7 @@ fun SettingsScreen(
                 Text("Create backup")
             }
 
-            Spacer(
-                modifier = Modifier.height(8.dp)
-            )
+            Spacer(Modifier.height(8.dp))
 
             Button(
                 onClick = {
@@ -264,13 +166,11 @@ fun SettingsScreen(
                 Text("Restore backup")
             }
 
-            Spacer(
-                modifier = Modifier.height(8.dp)
-            )
+            Spacer(Modifier.height(8.dp))
 
             Button(
                 onClick = {
-                    backupExists = false
+                    deleteBackup()
                     backupMessage = "Backup deleted"
                 },
                 enabled = backupExists,
@@ -279,9 +179,7 @@ fun SettingsScreen(
                 Text("Delete backup")
             }
 
-            Spacer(
-                modifier = Modifier.height(32.dp)
-            )
+            Spacer(Modifier.height(32.dp))
         }
     }
 }
