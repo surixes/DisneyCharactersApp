@@ -1,11 +1,14 @@
 package com.example.disneycharactersapp
 
+import com.google.gson.annotations.SerializedName
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.http.GET
 import retrofit2.http.Query
 
 data class DisneyCharacter(
+    @SerializedName("_id")
+    val id: Int,
     val name: String?,
     val films: List<String>?
 )

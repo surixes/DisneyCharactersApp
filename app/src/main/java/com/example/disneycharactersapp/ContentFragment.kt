@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -31,7 +32,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.CancellationException
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import retrofit2.HttpException
 import java.io.IOException
@@ -41,75 +43,65 @@ fun ContentFragment(
     login: String = "",
     displayName: String = "",
     pageSize: Int = 12,
-    loadedCharactersChange: (List<DisneyCharacter>) -> Unit = {},
+    loadedCharactersChange: (List<CharacterEntity>) -> Unit = {},
     settingsClick: () -> Unit = {}
 ) {
     LifecycleLogger("ContentFragment")
 
     val context = LocalContext.current
+    val database = remember { DatabaseProvider.getDatabase(context) }
+    val repository = remember { CharacterRepository(database.characterDao()) }
+    val charactersFlow = remember(repository) { repository.observeCharacters() }
+    val savedCharacters by charactersFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val scope = rememberCoroutineScope()
-    var characters by remember { mutableStateOf(emptyList<DisneyCharacter>()) }
-    var page by remember { mutableStateOf(0) }
-    var totalPages by remember { mutableStateOf(1) }
+    var page by remember { mutableIntStateOf(1) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var offline by remember { mutableStateOf(false) }
 
-    suspend fun showSavedCharacters() {
-        if (page != 0) return
-        val saved = BackupStorage.readCharacters(context)
-        if (saved.isNotEmpty()) {
-            characters = saved
-            loadedCharactersChange(saved)
-            page = 1
-            totalPages = 1
-            offline = true
-            error = null
+    suspend fun loadPage(requestedPage: Int) {
+        if (loading) return
+
+        if (requestedPage < 1) {
+            error = "Enter a page number greater than 0"
+            return
         }
-    }
 
-    suspend fun loadNextPage() {
-        if (loading || page >= totalPages) return
+        page = requestedPage
         loading = true
         error = null
 
         try {
-            val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE ) as ConnectivityManager
             val network = manager.activeNetwork
             val capabilities = manager.getNetworkCapabilities(network)
             if (capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) != true) {
                 error = "No internet connection"
-                showSavedCharacters()
                 return
             }
-
-            val result = DisneyService.api.getCharacters(page + 1, pageSize)
-            val newCharacters = result.data.orEmpty()
-            if (newCharacters.isEmpty()) {
+            val result = repository.loadPage(requestedPage, pageSize)
+            if (result.data.isNullOrEmpty()) {
                 error = "No characters found"
                 return
             }
-
-            characters = characters + newCharacters
-            loadedCharactersChange(characters)
-            page += 1
-            totalPages = result.info?.totalPages ?: page
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: IOException) {
+        } catch (_: IOException) {
             error = "Could not load characters. Check your connection."
-            showSavedCharacters()
         } catch (e: HttpException) {
             error = "Server error: ${e.code()}"
-        } catch (e: Exception) {
-            error = "Could not read server data"
         } finally {
             loading = false
         }
     }
 
     LaunchedEffect(pageSize) {
-        loadNextPage()
+        val storedCharacters = charactersFlow.first()
+
+        if (storedCharacters.isEmpty()) {
+            loadPage(1)
+        }
+    }
+
+    LaunchedEffect(savedCharacters) {
+        loadedCharactersChange(savedCharacters)
     }
 
     Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
@@ -135,29 +127,48 @@ fun ContentFragment(
 
             Spacer(Modifier.height(20.dp))
 
-            if (offline) {
-                Text("Showing saved characters")
-                Spacer(Modifier.height(12.dp))
-            }
-
             LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(characters) { character ->
+                items(savedCharacters) { character ->
                     DisneyCharacterCard(character)
                 }
 
                 item {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                scope.launch { loadPage(page) }
+                            },
+                            enabled = !loading
+                        ) {
+                            Text("Refresh")
+                        }
+
+                        Button(
+                            onClick = {
+                                scope.launch { loadPage(page + 1) }
+                            },
+                            enabled = !loading
+                        ) {
+                            Text("Load more")
+                        }
+                    }
+
                     if (loading) {
                         CircularProgressIndicator()
                     }
+
                     if (error != null) {
                         Text(error!!)
-                        Button(onClick = { scope.launch { loadNextPage() } }) {
+
+                        Button(
+                            onClick = {
+                                scope.launch { loadPage(page) }
+                            },
+                            enabled = !loading
+                        ) {
                             Text("Retry")
-                        }
-                    }
-                    if (!loading && error == null && page < totalPages) {
-                        Button(onClick = { scope.launch { loadNextPage() } }) {
-                            Text("Load more")
                         }
                     }
                 }
@@ -167,17 +178,19 @@ fun ContentFragment(
 }
 
 @Composable
-private fun DisneyCharacterCard(character: DisneyCharacter) {
+private fun DisneyCharacterCard(character: CharacterEntity) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
-                text = character.name ?: "Unknown character",
+                text = character.name,
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold
             )
+
             Spacer(Modifier.height(8.dp))
-            Text("Film: ${character.films?.firstOrNull() ?: "No film listed"}")
-            Text("Films: ${character.films?.size ?: 0}")
+
+            Text("Film: ${character.film}")
+            Text("Films: ${character.filmsCount}")
         }
     }
 }

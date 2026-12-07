@@ -7,12 +7,12 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.provider.OpenableColumns
-import com.google.gson.Gson
 import com.google.gson.GsonBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import androidx.core.content.edit
 
 data class BackupInfo(
     val name: String,
@@ -69,7 +69,7 @@ object BackupStorage {
         if (!deleted) throw IOException("Could not delete file")
     }
 
-    suspend fun create(context: Context, fileName: String, characters: List<DisneyCharacter>) =
+    suspend fun create(context: Context, fileName: String, characters: List<CharacterEntity>) =
         withContext(Dispatchers.IO) {
             if (characters.isEmpty()) throw IOException("Load characters before creating a file")
             val baseName = fileName.trim().removeSuffix(".txt")
@@ -90,10 +90,10 @@ object BackupStorage {
             }
 
             if (oldUri != null && oldUri != newUri) deletePublicFile(context, oldUri)
-            preferences(context).edit()
-                .putString(PUBLIC_URI, newUri.toString())
-                .putString(SAVED_NAME, name)
-                .apply()
+            preferences(context).edit {
+                putString(PUBLIC_URI, newUri.toString())
+                    .putString(SAVED_NAME, name)
+            }
             internalFile(context).delete()
         }
 
@@ -103,7 +103,7 @@ object BackupStorage {
             internalFile(context).outputStream().use { output -> input.copyTo(output) }
         }
         deletePublicFile(context, uri)
-        preferences(context).edit().remove(PUBLIC_URI).apply()
+        preferences(context).edit { remove(PUBLIC_URI) }
     }
 
     suspend fun restore(context: Context) = withContext(Dispatchers.IO) {
@@ -120,7 +120,7 @@ object BackupStorage {
             deletePublicFile(context, uri)
             throw e
         }
-        preferences(context).edit().putString(PUBLIC_URI, uri.toString()).apply()
+        preferences(context).edit { putString(PUBLIC_URI, uri.toString()) }
         backup.delete()
     }
 
@@ -148,23 +148,9 @@ object BackupStorage {
                     }
                 }
             }
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             null
         }
         BackupStatus(info, internalFile(context).exists())
-    }
-
-    suspend fun readCharacters(context: Context): List<DisneyCharacter> = withContext(Dispatchers.IO) {
-        try {
-            val uri = publicUri(context)
-            val json = when {
-                uri != null -> openInput(context, uri).bufferedReader().use { it.readText() }
-                internalFile(context).exists() -> internalFile(context).readText()
-                else -> return@withContext emptyList()
-            }
-            Gson().fromJson(json, Array<DisneyCharacter>::class.java)?.toList().orEmpty()
-        } catch (e: Exception) {
-            emptyList()
-        }
     }
 }

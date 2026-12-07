@@ -44,7 +44,7 @@ class MainActivity : ComponentActivity() {
             val context = LocalContext.current
             val scope = rememberCoroutineScope()
             val preferences = remember {
-                context.getSharedPreferences("user_settings", Context.MODE_PRIVATE)
+                context.getSharedPreferences("user_settings", MODE_PRIVATE)
             }
 
             var darkThemeEnabled by rememberSaveable {
@@ -159,7 +159,7 @@ private fun DisneyCharactersApp(
     }
 
     var downloadedCharacters by remember {
-        mutableStateOf(emptyList<DisneyCharacter>())
+        mutableStateOf(emptyList<CharacterEntity>())
     }
 
     NavHost(

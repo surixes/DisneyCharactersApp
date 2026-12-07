@@ -55,7 +55,7 @@ fun SettingsFragment(
     displayNameChange: (String) -> Unit = {},
     fileName: String = "",
     fileNameChange: (String) -> Unit = {},
-    downloadedCharacters: List<DisneyCharacter> = emptyList(),
+    downloadedCharacters: List<CharacterEntity> = emptyList(),
     backClick: () -> Unit = {}
 ) {
     LifecycleLogger("SettingsFragment")
